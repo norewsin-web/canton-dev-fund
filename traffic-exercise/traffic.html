@@ -1,0 +1,164 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Which traffic balance? · Canton 3.x</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142736;--sub:#435b68;--rule:#cbd7da;--accent:#006453}
+body{margin:0;color:var(--ink);background:#f5f7f7;font:16px/1.5 system-ui,sans-serif}
+main{width:min(100% - 36px,810px);margin:0 auto;padding:22px 0}
+header,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding-bottom:15px;border-bottom:1px solid var(--rule)}
+.brand,.step{font:650 12px/1.45 ui-monospace,monospace;letter-spacing:1.2px;color:var(--accent)}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{background:var(--accent);padding:7px;color:white;display:flex;border-radius:7px}
+h1{font-size:clamp(28px,4vw,39px);line-height:1.15;letter-spacing:-.035em;margin:8px 0 10px}
+h2{font-size:19px;line-height:1.4;margin:21px 0 12px}
+p{margin:0;color:var(--sub)}
+.step{margin-top:22px}
+button{font:inherit;color:var(--ink);cursor:pointer;border:1px solid #a6bac1;border-radius:9px;background:white;text-align:left}
+button:hover{border-color:var(--accent);background:#eef8f5}
+button:focus-visible,a:focus-visible{outline:3px solid #1a68bb;outline-offset:3px}
+#language{font-size:14px;padding:6px 11px;white-space:nowrap}
+article{background:white;border:1px solid var(--rule);border-radius:13px;overflow:hidden;margin-top:18px}
+.bar{background:#183645;color:white;padding:10px 18px;font-size:14px;flex-wrap:wrap}
+#status{color:#aaf5e3}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{text-align:right;padding:8px 18px}
+th:first-child{text-align:left;width:50%}
+tbody th{font-weight:400;color:var(--sub)}
+tbody tr, .config{border-top:1px solid #e1e8ea}
+td{font-weight:600}
+.config{font:13px/1.6 ui-monospace,monospace;background:#f0f4f6;padding:10px 18px;color:#304c60;overflow-wrap:anywhere}
+#choices{display:grid;gap:8px}
+.option{display:flex;align-items:center;gap:12px;padding:10px 15px;width:100%}
+.letter{display:grid;place-items:center;width:24px;flex-shrink:0;aspect-ratio:1;border-radius:5px;background:#edf1f4;font-size:13px;font-weight:650}
+.good,.bad{border-color:var(--accent);background:#e0f4ed}
+.good .letter{background:var(--accent);color:white}
+.bad{background:#fff1df;border-color:#985316}
+#answer{font-size:15px;margin-top:14px}
+#answer:empty{margin:0}
+#next{background:var(--accent);color:white;padding:10px 18px;margin-top:12px;font-weight:600}
+footer{margin-top:22px;padding:14px 0;border-top:1px solid var(--rule);color:var(--sub);font-size:13px;flex-wrap:wrap}
+a{color:var(--accent);text-underline-offset:3px}
+@media(max-width:570px){main{width:calc(100% - 28px);padding-top:12px}.brand{font-size:10px;letter-spacing:.5px}body{font-size:15px}th,td{padding:8px;font-size:14px}th:first-child{width:45%}.bar{font-size:13px;padding:10px}.config{font-size:12px;padding:8px}.step{margin-top:16px}.option{padding:10px}}
+</style>
+<main>
+<header>
+<div class="brand"><span class="logo"><svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h10M2 9h5M2 14h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>CANTON 3.X / <span id="lab"></span></div>
+<button id="language"></button>
+</header>
+<div class="step" id="step"></div>
+<h1 id="title" tabindex="-1"></h1>
+<p id="intro"></p>
+<article>
+<div class="bar"><strong id="node"></strong><span id="status"></span></div>
+<table aria-labelledby="node">
+<thead><tr><th scope="col" id="metric"></th><th scope="col">Alice</th><th scope="col">Bob</th></tr></thead>
+<tbody>
+<tr><th scope="row" id="wallet"></th><td>25 CC</td><td>25 CC</td></tr>
+<tr><th scope="row" id="local"></th><td>0</td><td>3,000</td></tr>
+<tr><th scope="row" id="estimate"></th><td>1,200</td><td>1,200</td></tr>
+</tbody></table>
+<div class="config">enabled = true<br>enforce-cost-on-submissions = <b id="flag"></b></div>
+</article>
+<h2 id="prompt"></h2>
+<div id="choices" role="group" aria-labelledby="prompt"></div>
+<div role="status" id="answer"></div>
+<button id="next" hidden></button>
+<footer><span id="note"></span><a href="https://docs.canton.network/global-synchronizer/production-operations/local-traffic-management" id="docs" target="_blank" rel="noreferrer"></a></footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const copy = {
+  en: {
+    lab:'TRAFFIC LAB',language:'简体中文',metric:'Before prepare',wallet:'Wallet balance',
+    local:'Local account (units)',estimate:'Estimated cost (units)',node:'One shared validator',
+    status:'Sufficient node traffic',note:'Independent exercise · Synthetic data · Works offline',
+    docs:'Official reference (online) ↗',step:'CASE',next:'Change one setting →',again:'Start over',
+    correct:'Correct. ',retry:'Try again. ',cases:[
+      {title:'Why is only Alice blocked?',
+       intro:'Alice and Bob each prepare a separate submission with one non-admin actAs party. The validator has enough traffic for both. Alice fails the local check. Bob passes.',
+       prompt:'Which value explains the different outcomes?',
+       options:['The CC in their wallets','The balance of each local traffic account','The shared validator’s remaining traffic'],
+       notes:['They each have 25 CC. Holding CC does not credit the local traffic account.',
+              'Enforcement is on. At prepare, 0 falls short of 1,200 while 3,000 covers it. An authorized operator can check the party account with GetAccount. Execution checks the exact cost again.',
+              'Both use the same validator, which has enough traffic. Look for a value that differs between the two parties.']},
+      {title:'What changes in accounting-only mode?',
+       intro:'Revisit the same two independent submissions. Only enforce-cost-on-submissions has changed. The local accounts and estimated costs are unchanged.',
+       prompt:'Can the local balance check still block Alice at prepare?',
+       options:['Yes, because her local account is empty','No, so the transaction must settle','No. Accounting stays on, and other checks still apply.'],
+       notes:['A zero balance alone cannot block a submission when enforcement is off.',
+              'Passing this check does not guarantee execution or settlement.',
+              'The validator still accounts for traffic. It no longer rejects a submission for insufficient local balance. This comparison is a teaching example, not a recommendation to change a live node.']}
+    ]
+  },
+  zh: {
+    lab:'流量练习',language:'English',metric:'准备阶段前',wallet:'钱包余额',
+    local:'本地账户额度（单位）',estimate:'预估消耗（单位）',node:'共用一个验证节点',
+    status:'节点流量充足',note:'独立练习 · 模拟数据 · 可离线使用',
+    docs:'官方参考文档（联网）↗',step:'练习',next:'只改一项设置 →',again:'重新练习',
+    correct:'答对了。',retry:'再试一次。',cases:[
+      {title:'为什么只有 Alice 被拦截？',
+       intro:'Alice 和 Bob 各自准备提交一笔交易，每笔只用一个非管理员 actAs 参与方。节点的流量足够两人使用。Alice 未通过本地检查，Bob 通过了。',
+       prompt:'哪一项数据能解释两人的不同结果？',
+       options:['各自钱包中的 CC 余额','各自本地流量账户的剩余额度','共用验证节点的剩余流量'],
+       notes:['两人的钱包里都有 25 CC。持有 CC 不会自动增加本地流量账户的额度。',
+              '节点启用了强制检查。在准备阶段，Alice 的额度为 0，低于预估的 1,200。Bob 的额度为 3,000，足够覆盖预估消耗。有权限的操作员可用 GetAccount 核对参与方的账户。执行阶段还会按实际消耗再次检查。',
+              '两人使用同一个节点，节点流量也足够。找找两人的数据中有差异的那一项。']},
+      {title:'如果只记账，会发生什么？',
+       intro:'重新看这两笔独立提交。只有 enforce-cost-on-submissions 的值发生了变化。账户额度和预估消耗都保持不变。',
+       prompt:'本地额度检查还会在准备阶段拦截 Alice 吗？',
+       options:['会，她的本地流量账户余额为零','不会，所以交易一定能结算','不会。节点仍会记账，其他检查依然有效。'],
+       notes:['关闭强制检查后，单凭本地余额为零不会拦截提交。',
+              '通过这项检查，仍然无法保证最终执行或结算成功。',
+              '节点继续记录流量消耗，但不会因本地流量账户余额不足而拒绝提交。此例仅供比较两种模式，请勿据此修改生产节点设置。']}
+    ]
+  }
+};
+let lang = 'en', current = 0, selected = -1;
+const correct = [1,2];
+function grade(index) {
+  const c = copy[lang], ok = index === correct[current];
+  selected = index;
+  Array.from($('choices').children).forEach((button,i) => {
+    button.className = 'option' + (i === index ? (ok ? ' good' : ' bad') : '');
+  });
+  $('answer').textContent = (ok ? c.correct : c.retry) + c.cases[current].notes[index];
+  $('next').hidden = !ok;
+}
+function render() {
+  const c = copy[lang], q = c.cases[current];
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en';
+  document.title = q.title + ' · Canton 3.x';
+  for (const id of ['lab','language','metric','wallet','local','estimate','node','status','note','docs']) {
+    $(id).textContent = c[id];
+  }
+  for (const id of ['title','intro','prompt']) $(id).textContent = q[id];
+  $('step').textContent = c.step + '  0' + (current+1) + ' / 02';
+  $('flag').textContent = String(current === 0);
+  $('answer').textContent = '';
+  $('next').hidden = true;
+  $('next').textContent = current === 0 ? c.next : c.again;
+  $('choices').replaceChildren();
+  q.options.forEach((item,i) => {
+    const button = document.createElement('button');
+    const letter = document.createElement('span');
+    button.className = 'option';
+    letter.className = 'letter';
+    letter.textContent = 'ABC'[i];
+    button.append(letter,document.createTextNode(item));
+    button.onclick = () => grade(i);
+    $('choices').append(button);
+  });
+  if (selected >= 0) grade(selected);
+}
+$('language').onclick = () => { lang = lang === 'en' ? 'zh' : 'en'; render(); };
+$('next').onclick = () => { current = 1-current; selected = -1; render(); $('title').focus(); window.scrollTo(0,0); };
+render();
+</script>
+</html>
